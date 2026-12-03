@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Integrity Verification Tool — Digital Forensics (SHA-256)</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            forensics: {
+              bg: '#0b1120',
+              card: '#111827',
+              border: '#1f2937',
+              surface: '#0f172a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom subtle scrollbars for forensic tables */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b1120;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1f2937;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374151;
+    }
+    .drop-active {
+      border-color: #38bdf8 !important;
+      background-color: rgba(56, 189, 248, 0.08) !important;
+    }
+  </style>
+</head>
+<body class="bg-[#0b1120] text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header -->
+  <header class="border-b border-[#1f2937] bg-[#111827]/90 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/20 to-emerald-500/20 border border-sky-500/30 flex items-center justify-center shrink-0">
+          <!-- Shield Check SVG -->
+          <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white leading-tight">
+            File Integrity Verification Tool
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-400">
+            Digital Forensics &bull; SHA-256 Baseline &amp; Tamper Detection
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 self-start md:self-auto">
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          100% Local Processing (Web Crypto API)
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <nav class="flex space-x-1 overflow-x-auto pb-px" aria-label="Workflows">
+        <button onclick="switchTab('quick-hash')" id="tab-btn-quick-hash" class="tab-btn group inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-sky-400 text-sky-400 whitespace-nowrap transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 8.25h15m-16.5 7.5h15m-1.8-13.5l-3.9 19.5m-2.1-19.5l-3.9 19.5"/></svg>
+          Quick Hash
+        </button>
+        <button onclick="switchTab('create-baseline')" id="tab-btn-create-baseline" class="tab-btn group inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600 whitespace-nowrap transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125"/></svg>
+          Create Baseline
+        </button>
+        <button onclick="switchTab('verify-integrity')" id="tab-btn-verify-integrity" class="tab-btn group inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600 whitespace-nowrap transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Verify Integrity
+        </button>
+        <button onclick="switchTab('interactive-demo')" id="tab-btn-interactive-demo" class="tab-btn group inline-flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-600 whitespace-nowrap transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"/></svg>
+          Interactive Demo
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: QUICK HASH                                         -->
+    <!-- ========================================================= -->
+    <section id="panel-quick-hash" class="tab-panel space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Drop Zone & File Selectors -->
+        <div class="lg:col-span-2 bg-[#111827] border border-[#1f2937] rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white">Single File &amp; Folder SHA-256 Hasher</h2>
+            <p class="text-sm text-slate-400 mt-1">Drop evidence files here or browse to compute cryptographic SHA-256 digests locally.</p>
+          </div>
+
+          <div id="qh-dropzone" class="mt-5 border-2 border-dashed border-slate-700 hover:border-sky-500/60 bg-[#0b1120]/60 rounded-xl p-8 text-center transition-all cursor-pointer">
+            <div class="w-12 h-12 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center mx-auto mb-3">
+              <svg class="w-6 h-6 text-sky-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+            </div>
+            <p class="text-sm font-medium text-slate-200">Drag &amp; drop files here</p>
+            <p class="text-xs text-slate-400 mt-1 mb-5">Files never leave your device. Computed via Web Crypto API.</p>
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onclick="document.getElementById('qh-file-input').click()" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition-colors shadow-lg shadow-sky-500/10">
+                Select Files
+              </button>
+              <button type="button" onclick="document.getElementById('qh-folder-input').click()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition-colors">
+                Select Folder
+              </button>
+            </div>
+            <input id="qh-file-input" type="file" multiple class="hidden" />
+            <input id="qh-folder-input" type="file" webkitdirectory directory multiple class="hidden" />
+          </div>
+        </div>
+
+        <!-- Live Avalanche / Tamper Test Mini-Box -->
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-6 flex flex-col">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-semibold text-white">Live Tamper Test</h2>
+            <span class="px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/30 text-sky-400 text-[11px] font-mono">Avalanche Effect</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Change even a single character below to demonstrate how SHA-256 completely transforms.</p>
+
+          <textarea id="live-text-input" rows="4" class="mt-4 w-full rounded-xl bg-[#0b1120] border border-[#1f2937] focus:border-sky-500 focus:ring-1 focus:ring-sky-500 outline-none p-3 text-sm font-mono text-slate-200 resize-none" placeholder="Type any text...">Case 101: Original witness statement.</textarea>
+
+          <div class="mt-4 bg-[#0b1120] border border-[#1f2937] rounded-xl p-3 flex-1 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Live SHA-256 Digest</span>
+              <button onclick="copyText(document.getElementById('live-text-hash').textContent, 'Live SHA-256 copied')" class="text-xs text-sky-400 hover:text-sky-300 font-medium">Copy</button>
+            </div>
+            <p id="live-text-hash" class="font-mono text-xs text-emerald-400 break-all leading-relaxed select-all">Calculating...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Hash Results Table -->
+      <div class="bg-[#111827] border border-[#1f2937] rounded-2xl overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-[#1f2937] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <h3 class="text-sm font-semibold text-white">Computed File Hashes</h3>
+            <span id="qh-count-badge" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 text-xs font-mono">0 files</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="qh-search" type="text" placeholder="Filter by path or hash..." class="w-full sm:w-64 px-3 py-1.5 rounded-lg bg-[#0b1120] border border-[#1f2937] focus:border-sky-500 outline-none text-xs text-slate-200 placeholder-slate-500" />
+            <button onclick="clearQuickHash()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition-colors">Clear</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0f172a] border-b border-[#1f2937] text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-4 font-semibold">Relative File Path</th>
+                <th class="py-3 px-4 font-semibold">SHA-256 Hash</th>
+                <th class="py-3 px-4 font-semibold">Size</th>
+                <th class="py-3 px-4 font-semibold">Last Modified</th>
+              </tr>
+            </thead>
+            <tbody id="qh-table-body" class="divide-y divide-[#1f2937] text-sm">
+              <tr>
+                <td colspan="4" class="py-10 text-center text-slate-500 text-sm">No files hashed yet. Select or drop files above to begin.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: CREATE BASELINE                                    -->
+    <!-- ========================================================= -->
+    <section id="panel-create-baseline" class="tab-panel hidden space-y-6">
+      <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Generate Forensic Baseline Inventory</h2>
+            <p class="text-sm text-slate-400 mt-1">Scan a clean evidence folder to record known-good SHA-256 hashes, file sizes, and timestamps.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <button type="button" onclick="document.getElementById('cb-folder-input').click()" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition-colors">
+              Scan Folder
+            </button>
+            <button type="button" onclick="document.getElementById('cb-file-input').click()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition-colors">
+              Select Files
+            </button>
+            <input id="cb-folder-input" type="file" webkitdirectory directory multiple class="hidden" />
+            <input id="cb-file-input" type="file" multiple class="hidden" />
+          </div>
+        </div>
+
+        <!-- Baseline Summary Bar (Hidden until generated) -->
+        <div id="cb-summary-card" class="hidden mt-6 p-4 sm:p-5 rounded-xl bg-[#0b1120] border border-emerald-500/30">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400">Source Directory</p>
+                <p id="cb-source-dir" class="font-mono text-sm text-white mt-0.5 truncate">—</p>
+              </div>
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400">Baseline Timestamp</p>
+                <p id="cb-timestamp" class="font-mono text-sm text-emerald-400 mt-0.5">—</p>
+              </div>
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-slate-400">Files Indexed</p>
+                <p id="cb-file-count" class="font-mono text-sm text-white mt-0.5">0</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button onclick="exportBaselineJSON()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition-colors">
+                Download baseline.json
+              </button>
+              <button onclick="exportBaselineCSV()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition-colors">
+                Download baseline.csv
+              </button>
+              <button onclick="switchTab('verify-integrity')" class="px-3.5 py-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 transition-colors">
+                Verify Against This &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Baseline Preview Table -->
+      <div class="bg-[#111827] border border-[#1f2937] rounded-2xl overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-[#1f2937] flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white">Baseline Inventory Preview</h3>
+          <span class="text-xs text-slate-400">Stored in active session memory</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-[#0f172a] border-b border-[#1f2937] text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-4 font-semibold">Relative File Path</th>
+                <th class="py-3 px-4 font-semibold">SHA-256 Hash</th>
+                <th class="py-3 px-4 font-semibold">Size</th>
+                <th class="py-3 px-4 font-semibold">Last Modified</th>
+              </tr>
+            </thead>
+            <tbody id="cb-table-body" class="divide-y divide-[#1f2937] text-sm">
+              <tr>
+                <td colspan="4" class="py-10 text-center text-slate-500 text-sm">No baseline generated yet. Click "Scan Folder" or "Select Files" above.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: VERIFY INTEGRITY                                   -->
+    <!-- ========================================================= -->
+    <section id="panel-verify-integrity" class="tab-panel hidden space-y-6">
+      <!-- Step A & Step B -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Step A: Baseline Source -->
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono uppercase tracking-wider text-sky-400 font-semibold">Step A</span>
+              <span id="vi-baseline-status" class="px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-xs">No Baseline Loaded</span>
+            </div>
+            <h2 class="text-base font-semibold text-white mt-1.5">Baseline Source</h2>
+            <p class="text-xs text-slate-400 mt-1">Use the baseline from your current session or upload a saved <code class="text-slate-300">.json</code> / <code class="text-slate-300">.csv</code> baseline.</p>
+          </div>
+
+          <div id="vi-baseline-info" class="mt-4 p-3.5 rounded-xl bg-[#0b1120] border border-[#1f2937] text-xs space-y-1.5 text-slate-400">
+            <p>Waiting for baseline...</p>
+          </div>
+
+          <div class="mt-4 flex flex-wrap gap-2.5">
+            <button type="button" onclick="document.getElementById('vi-baseline-upload').click()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition-colors">
+              Upload baseline.json / .csv
+            </button>
+            <input id="vi-baseline-upload" type="file" accept=".json,.csv" class="hidden" />
+          </div>
+        </div>
+
+        <!-- Step B: Target Scan -->
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-mono uppercase tracking-wider text-sky-400 font-semibold">Step B</span>
+              <span class="text-xs text-slate-400">SHA-256 Comparison</span>
+            </div>
+            <h2 class="text-base font-semibold text-white mt-1.5">Target Folder / Files to Verify</h2>
+            <p class="text-xs text-slate-400 mt-1">Select the working copy or evidence directory you want to audit against the loaded baseline.</p>
+          </div>
+
+          <div class="mt-4 p-4 rounded-xl bg-[#0b1120] border border-dashed border-slate-700 text-center">
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button type="button" onclick="triggerVerifyInput('vi-folder-input')" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition-colors">
+                Scan Target Folder
+              </button>
+              <button type="button" onclick="triggerVerifyInput('vi-file-input')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition-colors">
+                Select Target Files
+              </button>
+            </div>
+            <input id="vi-folder-input" type="file" webkitdirectory directory multiple class="hidden" />
+            <input id="vi-file-input" type="file" multiple class="hidden" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Step C: Verification Report -->
+      <div id="vi-report-section" class="hidden space-y-6">
+        <!-- Status Banner -->
+        <div id="vi-banner" class="rounded-2xl p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex items-start gap-3.5">
+            <div id="vi-banner-icon" class="mt-0.5 shrink-0"></div>
+            <div>
+              <h3 id="vi-banner-title" class="text-base font-bold tracking-tight"></h3>
+              <p id="vi-banner-meta" class="text-xs font-mono mt-1 opacity-80"></p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="exportReportJSON('verify')" class="px-3.5 py-2 rounded-lg bg-[#0b1120]/80 hover:bg-[#0b1120] border border-white/10 text-xs font-medium text-slate-200 transition-colors">
+              Export scan_report.json
+            </button>
+            <button onclick="exportReportCSV('verify')" class="px-3.5 py-2 rounded-lg bg-[#0b1120]/80 hover:bg-[#0b1120] border border-white/10 text-xs font-medium text-slate-200 transition-colors">
+              Export scan_report.csv
+            </button>
+          </div>
+        </div>
+
+        <!-- 5 Summary Metric Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-4">
+            <p class="text-xs text-slate-400">Total Scanned</p>
+            <p id="vi-stat-total" class="text-2xl font-bold font-mono text-white mt-1">0</p>
+          </div>
+          <div class="bg-[#111827] border border-emerald-500/20 rounded-xl p-4">
+            <p class="text-xs text-emerald-400">Unchanged</p>
+            <p id="vi-stat-unchanged" class="text-2xl font-bold font-mono text-emerald-400 mt-1">0</p>
+          </div>
+          <div class="bg-[#111827] border border-amber-500/20 rounded-xl p-4">
+            <p class="text-xs text-amber-400">Modified</p>
+            <p id="vi-stat-modified" class="text-2xl font-bold font-mono text-amber-400 mt-1">0</p>
+          </div>
+          <div class="bg-[#111827] border border-sky-500/20 rounded-xl p-4">
+            <p class="text-xs text-sky-400">Added</p>
+            <p id="vi-stat-added" class="text-2xl font-bold font-mono text-sky-400 mt-1">0</p>
+          </div>
+          <div class="bg-[#111827] border border-rose-500/20 rounded-xl p-4 col-span-2 sm:col-span-1">
+            <p class="text-xs text-rose-400">Removed</p>
+            <p id="vi-stat-removed" class="text-2xl font-bold font-mono text-rose-400 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Filter & Detailed Results Table -->
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-[#1f2937] flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5" id="vi-filter-pills">
+              <button onclick="setVerifyFilter('ALL')" data-filter="ALL" class="vi-pill px-3 py-1 rounded-full text-xs font-medium bg-sky-500 text-slate-950">All</button>
+              <button onclick="setVerifyFilter('MODIFIED')" data-filter="MODIFIED" class="vi-pill px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Modified</button>
+              <button onclick="setVerifyFilter('ADDED')" data-filter="ADDED" class="vi-pill px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Added</button>
+              <button onclick="setVerifyFilter('REMOVED')" data-filter="REMOVED" class="vi-pill px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Removed</button>
+              <button onclick="setVerifyFilter('UNCHANGED')" data-filter="UNCHANGED" class="vi-pill px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Unchanged</button>
+            </div>
+            <input id="vi-search" type="text" placeholder="Search file path or hash..." class="w-full md:w-64 px-3 py-1.5 rounded-lg bg-[#0b1120] border border-[#1f2937] focus:border-sky-500 outline-none text-xs text-slate-200 placeholder-slate-500" />
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-[#0f172a] border-b border-[#1f2937] text-[11px] uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4 font-semibold">File Path</th>
+                  <th class="py-3 px-4 font-semibold">Status</th>
+                  <th class="py-3 px-4 font-semibold">SHA-256 Comparison</th>
+                  <th class="py-3 px-4 font-semibold">Size</th>
+                  <th class="py-3 px-4 font-semibold">Modified Time</th>
+                </tr>
+              </thead>
+              <tbody id="vi-table-body" class="divide-y divide-[#1f2937] text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: INTERACTIVE DEMO                                   -->
+    <!-- ========================================================= -->
+    <section id="panel-interactive-demo" class="tab-panel hidden space-y-6">
+      <div class="bg-[#111827] border border-[#1f2937] rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-400 text-[11px] font-mono uppercase">Live Presentation Mode</span>
+          <h2 class="text-lg font-bold text-white mt-2">4-Step Forensic Integrity Demo</h2>
+          <p class="text-sm text-slate-400 mt-1">Executes real Web Crypto SHA-256 hashing on 4 virtual evidence files, simulates tampering, and generates a complete forensic audit report.</p>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <button id="demo-run-btn" onclick="runInteractiveDemo()" class="px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition-colors shadow-lg shadow-sky-500/15">
+            Run 4-Step Forensic Demo
+          </button>
+          <button onclick="resetInteractiveDemo()" class="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-medium text-sm transition-colors">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- 4-Step Visual Timeline -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div id="demo-step-1" class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-slate-400">STEP 1</span>
+            <span class="demo-step-badge text-xs text-slate-500">Pending</span>
+          </div>
+          <h3 class="text-sm font-semibold text-white mt-2">Create Benign Files</h3>
+          <p class="text-xs text-slate-400 mt-1">Generate <code class="text-slate-300">notes.txt</code>, <code class="text-slate-300">data.csv</code>, <code class="text-slate-300">delete_me.log</code>, and <code class="text-slate-300">sub/readme.md</code> in <code class="text-slate-300">original_evidence/</code>.</p>
+        </div>
+
+        <div id="demo-step-2" class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-slate-400">STEP 2</span>
+            <span class="demo-step-badge text-xs text-slate-500">Pending</span>
+          </div>
+          <h3 class="text-sm font-semibold text-white mt-2">Generate SHA-256 Baseline</h3>
+          <p class="text-xs text-slate-400 mt-1">Compute real SHA-256 hashes for all 4 files and record the known-good baseline snapshot.</p>
+        </div>
+
+        <div id="demo-step-3" class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-slate-400">STEP 3</span>
+            <span class="demo-step-badge text-xs text-slate-500">Pending</span>
+          </div>
+          <h3 class="text-sm font-semibold text-white mt-2">Simulate Tampering</h3>
+          <p class="text-xs text-slate-400 mt-1">In <code class="text-slate-300">working_copy/</code>: modify <code class="text-amber-400">notes.txt</code>, add <code class="text-sky-400">new_file.txt</code>, remove <code class="text-rose-400">delete_me.log</code>.</p>
+        </div>
+
+        <div id="demo-step-4" class="bg-[#111827] border border-[#1f2937] rounded-xl p-4 transition-all">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-slate-400">STEP 4</span>
+            <span class="demo-step-badge text-xs text-slate-500">Pending</span>
+          </div>
+          <h3 class="text-sm font-semibold text-white mt-2">Verify &amp; Audit Report</h3>
+          <p class="text-xs text-slate-400 mt-1">Compare hashes against baseline and export verifiable JSON &amp; CSV forensic reports.</p>
+        </div>
+      </div>
+
+      <!-- Demo Results Container -->
+      <div id="demo-results-section" class="hidden space-y-6">
+        <div class="rounded-2xl p-5 bg-amber-500/10 border border-amber-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 class="text-base font-bold text-amber-300">DEMO SELF-CHECK PASSED — TAMPERING DETECTED</h3>
+            <p id="demo-banner-meta" class="text-xs font-mono text-amber-200/80 mt-1"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="exportDemoBaselineJSON()" class="px-3 py-2 rounded-lg bg-[#0b1120] hover:bg-slate-900 border border-amber-500/30 text-xs font-medium text-slate-200 transition-colors">
+              baseline.json
+            </button>
+            <button onclick="exportReportJSON('demo')" class="px-3 py-2 rounded-lg bg-[#0b1120] hover:bg-slate-900 border border-amber-500/30 text-xs font-medium text-slate-200 transition-colors">
+              scan_report.json
+            </button>
+            <button onclick="exportReportCSV('demo')" class="px-3 py-2 rounded-lg bg-[#0b1120] hover:bg-slate-900 border border-amber-500/30 text-xs font-medium text-slate-200 transition-colors">
+              scan_report.csv
+            </button>
+          </div>
+        </div>
+
+        <!-- Demo Summary Cards -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          <div class="bg-[#111827] border border-[#1f2937] rounded-xl p-4">
+            <p class="text-xs text-slate-400">Total Scanned</p>
+            <p id="demo-stat-total" class="text-2xl font-bold font-mono text-white mt-1">4</p>
+          </div>
+          <div class="bg-[#111827] border border-emerald-500/20 rounded-xl p-4">
+            <p class="text-xs text-emerald-400">Unchanged</p>
+            <p id="demo-stat-unchanged" class="text-2xl font-bold font-mono text-emerald-400 mt-1">2</p>
+          </div>
+          <div class="bg-[#111827] border border-amber-500/20 rounded-xl p-4">
+            <p class="text-xs text-amber-400">Modified</p>
+            <p id="demo-stat-modified" class="text-2xl font-bold font-mono text-amber-400 mt-1">1</p>
+          </div>
+          <div class="bg-[#111827] border border-sky-500/20 rounded-xl p-4">
+            <p class="text-xs text-sky-400">Added</p>
+            <p id="demo-stat-added" class="text-2xl font-bold font-mono text-sky-400 mt-1">1</p>
+          </div>
+          <div class="bg-[#111827] border border-rose-500/20 rounded-xl p-4 col-span-2 sm:col-span-1">
+            <p class="text-xs text-rose-400">Removed</p>
+            <p id="demo-stat-removed" class="text-2xl font-bold font-mono text-rose-400 mt-1">1</p>
+          </div>
+        </div>
+
+        <!-- Demo Diff Table -->
+        <div class="bg-[#111827] border border-[#1f2937] rounded-2xl overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-[#1f2937]">
+            <h3 class="text-sm font-semibold text-white">Detailed Forensic Diff Table</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-[#0f172a] border-b border-[#1f2937] text-[11px] uppercase tracking-wider text-slate-400">
+                  <th class="py-3 px-4 font-semibold">File Path</th>
+                  <th class="py-3 px-4 font-semibold">Status</th>
+                  <th class="py-3 px-4 font-semibold">SHA-256 Comparison</th>
+                  <th class="py-3 px-4 font-semibold">Size</th>
+                  <th class="py-3 px-4 font-semibold">Modified Time</th>
+                </tr>
+              </thead>
+              <tbody id="demo-table-body" class="divide-y divide-[#1f2937] text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-[#1f2937] py-4 text-center text-xs text-slate-500">
+    Digital Forensics Project 1 &bull; File Integrity Verification Tool &bull; Powered by Browser Web Crypto API (SHA-256)
+  </footer>
+
+  <!-- ========================================================= -->
+  <!-- APPLICATION LOGIC                                         -->
+  <!-- ========================================================= -->
+  <script>
+    // =========================================================
+    // 1. GLOBAL STATE
+    // =========================================================
+    const appState = {
+      quickHashFiles: [],
+      baseline: null,       // { baseline_timestamp, source_directory, file_count, files: { path: { hash, size, modified } } }
+      verifyReport: null,   // { report_timestamp, baseline_timestamp, comparison }
+      verifyFilter: 'ALL',
+      demoBaseline: null,
+      demoReport: null
+    };
+
+    // =========================================================
+    // 2. CRYPTOGRAPHIC & FORMATTING UTILITIES
+    // =========================================================
+    async function sha256Buffer(arrayBuffer) {
+      const hashBuffer = await crypto.subtle.digest('SHA-256', arrayBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function sha256Text(text) {
+      const encoder = new TextEncoder();
+      return sha256Buffer(encoder.encode(text));
+    }
+
+    function formatTimestamp(dateObj = new Date()) {
+      const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      const formatted = parseFloat((bytes / Math.pow(k, i)).toFixed(2));
+      return `${formatted} ${sizes[i]}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Normalize path relative to selected root folder (matches test.py relative_to behavior)
+    function extractRelativePath(file) {
+      if (file.webkitRelativePath) {
+        const parts = file.webkitRelativePath.split('/');
+        return parts.length > 1 ? parts.slice(1).join('/') : parts[0];
+      }
+      return file.name;
+    }
+
+    function detectSourceDirectory(fileList) {
+      if (!fileList || fileList.length === 0) return 'selected_files';
+      const first = fileList[0];
+      if (first.webkitRelativePath) {
+        return first.webkitRelativePath.split('/')[0];
+      }
+      return 'selected_files';
+    }
+
+    // =========================================================
+    // 3. TOASTS, CLIPBOARD & DOWNLOADS
+    // =========================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-sky-500/40 text-sky-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    function copyText(text, label = 'Copied to clipboard') {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(label, 'success');
+      } catch (err) {
+        showToast('Unable to copy to clipboard', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function downloadFile(content, filename, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded ${filename}`, 'success');
+    }
+
+    // =========================================================
+    // 4. CSV HELPERS (RFC-4180 SAFE)
+    // =========================================================
+    function csvCell(value) {
+      const str = value === null || value === undefined ? '' : String(value);
+      if (/[",\n\r]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (c === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (c === '"') {
+            inQuotes = false;
+          } else {
+            field += c;
+          }
+        } else {
+          if (c === '"') {
+            inQuotes = true;
+          } else if (c === ',') {
+            row.push(field);
+            field = '';
+          } else if (c === '\r' && next === '\n') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (c === '\n') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += c;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+
+    // =========================================================
+    // 5. NAVIGATION TABS
+    // =========================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`panel-${tabId}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('border-sky-400', 'text-sky-400');
+        btn.classList.add('border-transparent', 'text-slate-400');
+      });
+      const activeBtn = document.getElementById(`tab-btn-${tabId}`);
+      activeBtn.classList.remove('border-transparent', 'text-slate-400');
+      activeBtn.classList.add('border-sky-400', 'text-sky-400');
+    }
+
+    // =========================================================
+    // 6. CORE SCANNING & COMPARISON ENGINE
+    // =========================================================
+    async function scanFileList(fileList) {
+      const filesMap = {};
+      const sortedFiles = Array.from(fileList).sort((a, b) =>
+        extractRelativePath(a).localeCompare(extractRelativePath(b))
+      );
+
+      for (const file of sortedFiles) {
+        const relPath = extractRelativePath(file);
+        const buffer = await file.arrayBuffer();
+        const hash = await sha256Buffer(buffer);
+        filesMap[relPath] = {
+          hash,
+          size: file.size,
+          modified: formatTimestamp(new Date(file.lastModified))
+        };
+      }
+      return filesMap;
+    }
+
+    function compareScans(currentScan, baseline) {
+      const baselineFiles = baseline.files || {};
+      const added = {};
+      const removed = {};
+      const modified = {};
+      const unchanged = {};
+
+      for (const [path, currentInfo] of Object.entries(currentScan)) {
+        if (Object.prototype.hasOwnProperty.call(baselineFiles, path)) {
+          const baseInfo = baselineFiles[path];
+          if (currentInfo.hash === baseInfo.hash) {
+            unchanged[path] = currentInfo;
+          } else {
+            modified[path] = {
+              baseline: baseInfo,
+              current: currentInfo,
+              change_type: 'hash_mismatch'
+            };
+          }
+        } else {
+          added[path] = currentInfo;
+        }
+      }
+
+      for (const [path, baseInfo] of Object.entries(baselineFiles)) {
+        if (!Object.prototype.hasOwnProperty.call(currentScan, path)) {
+          removed[path] = baseInfo;
+        }
+      }
+
+      return {
+        added,
+        removed,
+        modified,
+        unchanged,
+        summary: {
+          total_files: Object.keys(currentScan).length,
+          added_count: Object.keys(added).length,
+          removed_count: Object.keys(removed).length,
+          modified_count: Object.keys(modified).length,
+          unchanged_count: Object.keys(unchanged).length
+        }
+      };
+    }
+
+    // =========================================================
+    // 7. TAB 1: QUICK HASH
+    // =========================================================
+    async function handleQuickHashFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      showToast(`Hashing ${fileList.length} file(s)...`, 'info');
+      const scanned = await scanFileList(fileList);
+
+      for (const [path, info] of Object.entries(scanned)) {
+        const existingIdx = appState.quickHashFiles.findIndex(f => f.path === path);
+        const record = { path, ...info };
+        if (existingIdx >= 0) {
+          appState.quickHashFiles[existingIdx] = record;
+        } else {
+          appState.quickHashFiles.push(record);
+        }
+      }
+      renderQuickHashTable();
+      showToast(`Computed SHA-256 for ${Object.keys(scanned).length} file(s)`, 'success');
+    }
+
+    function renderQuickHashTable() {
+      const tbody = document.getElementById('qh-table-body');
+      const query = document.getElementById('qh-search').value.trim().toLowerCase();
+      const filtered = appState.quickHashFiles.filter(f =>
+        f.path.toLowerCase().includes(query) || f.hash.toLowerCase().includes(query)
+      );
+
+      document.getElementById('qh-count-badge').textContent = `${appState.quickHashFiles.length} file${appState.quickHashFiles.length === 1 ? '' : 's'}`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-10 text-center text-slate-500 text-sm">${appState.quickHashFiles.length === 0 ? 'No files hashed yet. Select or drop files above to begin.' : 'No matching files found.'}</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(f => `
+        <tr class="hover:bg-slate-800/40 transition-colors">
+          <td class="py-3 px-4 font-mono text-xs text-slate-200 break-all">${escapeHtml(f.path)}</td>
+          <td class="py-3 px-4">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-xs text-emerald-400 break-all">${f.hash}</span>
+              <button onclick="copyText('${f.hash}', 'SHA-256 hash copied')" class="shrink-0 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition-colors">
+                Copy
+              </button>
+            </div>
+          </td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-300 whitespace-nowrap">
+            ${formatBytes(f.size)} <span class="text-slate-500">(${f.size.toLocaleString()} B)</span>
+          </td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-400 whitespace-nowrap">${f.modified}</td>
+        </tr>
+      `).join('');
+    }
+
+    function clearQuickHash() {
+      appState.quickHashFiles = [];
+      document.getElementById('qh-search').value = '';
+      renderQuickHashTable();
+    }
+
+    // Live Text Tamper Test
+    async function updateLiveTextHash() {
+      const text = document.getElementById('live-text-input').value;
+      const hash = await sha256Text(text);
+      document.getElementById('live-text-hash').textContent = hash;
+    }
+
+    // =========================================================
+    // 8. TAB 2: CREATE BASELINE
+    // =========================================================
+    async function handleCreateBaseline(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      showToast(`Scanning ${fileList.length} file(s) for baseline...`, 'info');
+      const filesMap = await scanFileList(fileList);
+      const sourceDir = detectSourceDirectory(fileList);
+
+      appState.baseline = {
+        baseline_timestamp: formatTimestamp(new Date()),
+        source_directory: sourceDir,
+        file_count: Object.keys(filesMap).length,
+        files: filesMap
+      };
+
+      renderBaselineView();
+      syncVerifyBaselineUI();
+      showToast(`Baseline created (${appState.baseline.file_count} files indexed)`, 'success');
+    }
+
+    function renderBaselineView() {
+      const b = appState.baseline;
+      if (!b) return;
+
+      document.getElementById('cb-summary-card').classList.remove('hidden');
+      document.getElementById('cb-source-dir').textContent = b.source_directory;
+      document.getElementById('cb-timestamp').textContent = b.baseline_timestamp;
+      document.getElementById('cb-file-count').textContent = b.file_count;
+
+      const tbody = document.getElementById('cb-table-body');
+      const entries = Object.entries(b.files);
+      tbody.innerHTML = entries.map(([path, info]) => `
+        <tr class="hover:bg-slate-800/40 transition-colors">
+          <td class="py-3 px-4 font-mono text-xs text-slate-200 break-all">${escapeHtml(path)}</td>
+          <td class="py-3 px-4 font-mono text-xs text-sky-400 break-all">${info.hash}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-300 whitespace-nowrap">${formatBytes(info.size)} <span class="text-slate-500">(${info.size} B)</span></td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-400 whitespace-nowrap">${info.modified}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportBaselineJSON() {
+      if (!appState.baseline) return;
+      downloadFile(JSON.stringify(appState.baseline, null, 2), 'baseline.json', 'application/json');
+    }
+
+    function exportBaselineCSV() {
+      if (!appState.baseline) return;
+      const b = appState.baseline;
+      const lines = ['path,sha256,size,modified,baseline_timestamp,source_directory'];
+      for (const [path, info] of Object.entries(b.files)) {
+        lines.push([
+          csvCell(path),
+          csvCell(info.hash),
+          csvCell(info.size),
+          csvCell(info.modified),
+          csvCell(b.baseline_timestamp),
+          csvCell(b.source_directory)
+        ].join(','));
+      }
+      downloadFile(lines.join('\n'), 'baseline.csv', 'text/csv;charset=utf-8');
+    }
+
+    // =========================================================
+    // 9. TAB 3: VERIFY INTEGRITY
+    // =========================================================
+    function syncVerifyBaselineUI() {
+      const b = appState.baseline;
+      const statusEl = document.getElementById('vi-baseline-status');
+      const infoEl = document.getElementById('vi-baseline-info');
+
+      if (!b) {
+        statusEl.textContent = 'No Baseline Loaded';
+        statusEl.className = 'px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400 text-xs';
+        infoEl.innerHTML = '<p>Waiting for baseline...</p>';
+        return;
+      }
+
+      statusEl.textContent = 'Baseline Active';
+      statusEl.className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium';
+      infoEl.innerHTML = `
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Source:</span><span class="font-mono text-slate-200 truncate">${escapeHtml(b.source_directory)}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Timestamp:</span><span class="font-mono text-emerald-400">${escapeHtml(b.baseline_timestamp)}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Files Indexed:</span><span class="font-mono text-white font-semibold">${b.file_count}</span></div>
+      `;
+    }
+
+    async function handleBaselineUpload(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        if (file.name.toLowerCase().endsWith('.json')) {
+          const parsed = JSON.parse(text);
+          if (!parsed.files || typeof parsed.files !== 'object') {
+            throw new Error('Invalid baseline JSON structure');
+          }
+          appState.baseline = {
+            baseline_timestamp: parsed.baseline_timestamp || 'Unknown',
+            source_directory: parsed.source_directory || file.name,
+            file_count: Object.keys(parsed.files).length,
+            files: parsed.files
+          };
+        } else if (file.name.toLowerCase().endsWith('.csv')) {
+          const rows = parseCSV(text.trim());
+          if (rows.length < 2) throw new Error('CSV file is empty');
+          const header = rows[0].map(h => h.trim().toLowerCase());
+          const idxPath = header.indexOf('path');
+          const idxHash = header.indexOf('sha256');
+          const idxSize = header.indexOf('size');
+          const idxMod = header.indexOf('modified');
+          const idxTs = header.indexOf('baseline_timestamp');
+          const idxSrc = header.indexOf('source_directory');
+          if (idxPath === -1 || idxHash === -1) throw new Error('CSV must include path and sha256 columns');
+
+          const files = {};
+          let baselineTs = 'Unknown';
+          let sourceDir = file.name;
+
+          for (let i = 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r[idxPath]) continue;
+            files[r[idxPath]] = {
+              hash: r[idxHash],
+              size: idxSize >= 0 ? Number(r[idxSize] || 0) : 0,
+              modified: idxMod >= 0 ? r[idxMod] : 'N/A'
+            };
+            if (idxTs >= 0 && r[idxTs]) baselineTs = r[idxTs];
+            if (idxSrc >= 0 && r[idxSrc]) sourceDir = r[idxSrc];
+          }
+
+          appState.baseline = {
+            baseline_timestamp: baselineTs,
+            source_directory: sourceDir,
+            file_count: Object.keys(files).length,
+            files
+          };
+        } else {
+          throw new Error('Please upload a .json or .csv baseline file');
+        }
+
+        syncVerifyBaselineUI();
+        renderBaselineView();
+        showToast(`Loaded baseline: ${file.name} (${appState.baseline.file_count} files)`, 'success');
+      } catch (err) {
+        showToast(`Failed to parse baseline: ${err.message}`, 'error');
+      }
+    }
+
+    function triggerVerifyInput(inputId) {
+      if (!appState.baseline) {
+        showToast('Please create or upload a baseline in Step A first.', 'error');
+        return;
+      }
+      document.getElementById(inputId).click();
+    }
+
+    async function handleVerifyTarget(fileList) {
+      if (!appState.baseline) {
+        showToast('Load a baseline first.', 'error');
+        return;
+      }
+      if (!fileList || fileList.length === 0) return;
+
+      showToast(`Verifying ${fileList.length} file(s) against baseline...`, 'info');
+      const currentScan = await scanFileList(fileList);
+      const comparison = compareScans(currentScan, appState.baseline);
+
+      appState.verifyReport = {
+        report_timestamp: formatTimestamp(new Date()),
+        baseline_timestamp: appState.baseline.baseline_timestamp,
+        comparison
+      };
+      appState.verifyFilter = 'ALL';
+      renderVerifyReport();
+      showToast('Verification complete', 'success');
+    }
+
+    function setVerifyFilter(status) {
+      appState.verifyFilter = status;
+      document.querySelectorAll('.vi-pill').forEach(pill => {
+        if (pill.dataset.filter === status) {
+          pill.className = 'vi-pill px-3 py-1 rounded-full text-xs font-medium bg-sky-500 text-slate-950';
+        } else {
+          pill.className = 'vi-pill px-3 py-1 rounded-full text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
+        }
+      });
+      renderVerifyTableRows();
+    }
+
+    function renderVerifyReport() {
+      const report = appState.verifyReport;
+      if (!report) return;
+      const s = report.comparison.summary;
+      const hasChanges = (s.modified_count + s.added_count + s.removed_count) > 0;
+
+      document.getElementById('vi-report-section').classList.remove('hidden');
+
+      const banner = document.getElementById('vi-banner');
+      const icon = document.getElementById('vi-banner-icon');
+      const title = document.getElementById('vi-banner-title');
+      const meta = document.getElementById('vi-banner-meta');
+
+      if (hasChanges) {
+        banner.className = 'rounded-2xl p-5 border bg-amber-500/10 border-amber-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4';
+        icon.innerHTML = `<svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>`;
+        title.className = 'text-base font-bold tracking-tight text-amber-300';
+        title.textContent = 'TAMPERING / CHANGES DETECTED';
+        meta.className = 'text-xs font-mono mt-1 text-amber-200/80';
+      } else {
+        banner.className = 'rounded-2xl p-5 border bg-emerald-500/10 border-emerald-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4';
+        icon.innerHTML = `<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+        title.className = 'text-base font-bold tracking-tight text-emerald-300';
+        title.textContent = 'INTEGRITY VERIFIED — No changes detected';
+        meta.className = 'text-xs font-mono mt-1 text-emerald-200/80';
+      }
+      meta.textContent = `Baseline: ${report.baseline_timestamp}  |  Scan: ${report.report_timestamp}`;
+
+      document.getElementById('vi-stat-total').textContent = s.total_files;
+      document.getElementById('vi-stat-unchanged').textContent = s.unchanged_count;
+      document.getElementById('vi-stat-modified').textContent = s.modified_count;
+      document.getElementById('vi-stat-added').textContent = s.added_count;
+      document.getElementById('vi-stat-removed').textContent = s.removed_count;
+
+      setVerifyFilter('ALL');
+    }
+
+    function buildComparisonRows(comparison) {
+      const rows = [];
+      for (const [path, info] of Object.entries(comparison.modified)) {
+        rows.push({
+          path,
+          status: 'MODIFIED',
+          currentHash: info.current.hash,
+          baselineHash: info.baseline.hash,
+          size: info.current.size,
+          modified: info.current.modified
+        });
+      }
+      for (const [path, info] of Object.entries(comparison.added)) {
+        rows.push({
+          path,
+          status: 'ADDED',
+          currentHash: info.hash,
+          baselineHash: 'N/A',
+          size: info.size,
+          modified: info.modified
+        });
+      }
+      for (const [path, info] of Object.entries(comparison.removed)) {
+        rows.push({
+          path,
+          status: 'REMOVED',
+          currentHash: 'N/A',
+          baselineHash: info.hash,
+          size: info.size,
+          modified: info.modified
+        });
+      }
+      for (const [path, info] of Object.entries(comparison.unchanged)) {
+        rows.push({
+          path,
+          status: 'UNCHANGED',
+          currentHash: info.hash,
+          baselineHash: info.hash,
+          size: info.size,
+          modified: info.modified
+        });
+      }
+      return rows;
+    }
+
+    function renderComparisonRowHTML(r) {
+      const badges = {
+        UNCHANGED: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+        MODIFIED: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
+        ADDED: 'bg-sky-500/10 text-sky-400 border-sky-500/30',
+        REMOVED: 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+      };
+
+      let hashCell = '';
+      if (r.status === 'MODIFIED') {
+        hashCell = `
+          <div class="space-y-1 font-mono text-[11px]">
+            <div class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px]">BASE</span>
+              <span class="text-slate-400 break-all">${r.baselineHash}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">CURR</span>
+              <span class="text-amber-300 break-all">${r.currentHash}</span>
+            </div>
+          </div>`;
+      } else if (r.status === 'REMOVED') {
+        hashCell = `<span class="font-mono text-xs text-rose-400/80 break-all">Baseline: ${r.baselineHash}</span>`;
+      } else if (r.status === 'ADDED') {
+        hashCell = `<span class="font-mono text-xs text-sky-400 break-all">${r.currentHash}</span>`;
+      } else {
+        hashCell = `<span class="font-mono text-xs text-emerald-400/90 break-all">${r.currentHash}</span>`;
+      }
+
+      return `
+        <tr class="hover:bg-slate-800/40 transition-colors">
+          <td class="py-3 px-4 font-mono text-xs text-slate-200 break-all">${escapeHtml(r.path)}</td>
+          <td class="py-3 px-4 whitespace-nowrap">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${badges[r.status]}">${r.status}</span>
+          </td>
+          <td class="py-3 px-4">${hashCell}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-300 whitespace-nowrap">${formatBytes(r.size)}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-400 whitespace-nowrap">${r.modified}</td>
+        </tr>
+      `;
+    }
+
+    function renderVerifyTableRows() {
+      if (!appState.verifyReport) return;
+      const tbody = document.getElementById('vi-table-body');
+      const query = document.getElementById('vi-search').value.trim().toLowerCase();
+      const allRows = buildComparisonRows(appState.verifyReport.comparison);
+
+      const filtered = allRows.filter(r => {
+        const matchesStatus = appState.verifyFilter === 'ALL' || r.status === appState.verifyFilter;
+        const matchesQuery = !query ||
+          r.path.toLowerCase().includes(query) ||
+          r.currentHash.toLowerCase().includes(query) ||
+          r.baselineHash.toLowerCase().includes(query);
+        return matchesStatus && matchesQuery;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500 text-sm">No files match the selected filter.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(renderComparisonRowHTML).join('');
+    }
+
+    function exportReportJSON(source) {
+      const report = source === 'demo' ? appState.demoReport : appState.verifyReport;
+      if (!report) return;
+      downloadFile(JSON.stringify(report, null, 2), 'scan_report.json', 'application/json');
+    }
+
+    function exportReportCSV(source) {
+      const report = source === 'demo' ? appState.demoReport : appState.verifyReport;
+      if (!report) return;
+      const rows = buildComparisonRows(report.comparison);
+      const lines = ['File Path,Status,Current Hash,Baseline Hash,Size,Modified Time'];
+      for (const r of rows) {
+        lines.push([
+          csvCell(r.path),
+          csvCell(r.status),
+          csvCell(r.currentHash),
+          csvCell(r.baselineHash),
+          csvCell(r.size),
+          csvCell(r.modified)
+        ].join(','));
+      }
+      downloadFile(lines.join('\n'), 'scan_report.csv', 'text/csv;charset=utf-8');
+    }
+
+    // =========================================================
+    // 10. TAB 4: INTERACTIVE DEMO
+    // =========================================================
+    function setDemoStepState(stepNum, state) {
+      const card = document.getElementById(`demo-step-${stepNum}`);
+      const badge = card.querySelector('.demo-step-badge');
+      if (state === 'active') {
+        card.className = 'bg-[#111827] border border-sky-500/60 rounded-xl p-4 transition-all shadow-lg shadow-sky-500/10';
+        badge.className = 'demo-step-badge text-xs font-medium text-sky-400';
+        badge.textContent = 'Running...';
+      } else if (state === 'done') {
+        card.className = 'bg-[#111827] border border-emerald-500/40 rounded-xl p-4 transition-all';
+        badge.className = 'demo-step-badge text-xs font-medium text-emerald-400';
+        badge.textContent = 'Completed';
+      } else {
+        card.className = 'bg-[#111827] border border-[#1f2937] rounded-xl p-4 transition-all';
+        badge.className = 'demo-step-badge text-xs text-slate-500';
+        badge.textContent = 'Pending';
+      }
+    }
+
+    function resetInteractiveDemo() {
+      [1, 2, 3, 4].forEach(n => setDemoStepState(n, 'pending'));
+      document.getElementById('demo-results-section').classList.add('hidden');
+      appState.demoBaseline = null;
+      appState.demoReport = null;
+    }
+
+    async function runInteractiveDemo() {
+      resetInteractiveDemo();
+      const btn = document.getElementById('demo-run-btn');
+      btn.disabled = true;
+      btn.classList.add('opacity-60', 'cursor-not-allowed');
+
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const nowStr = formatTimestamp(new Date());
+
+      // Step 1: Virtual benign files
+      setDemoStepState(1, 'active');
+      const originalFiles = {
+        'notes.txt': 'Case 101: Original witness statement.\n',
+        'data.csv': 'id,value\n1,100\n2,200\n',
+        'delete_me.log': 'System log entry 001\n',
+        'sub/readme.md': '# Evidence Folder\n'
+      };
+      await sleep(320);
+      setDemoStepState(1, 'done');
+
+      // Step 2: Real SHA-256 Baseline
+      setDemoStepState(2, 'active');
+      const baselineFilesMap = {};
+      for (const [path, content] of Object.entries(originalFiles)) {
+        const bytes = new TextEncoder().encode(content);
+        baselineFilesMap[path] = {
+          hash: await sha256Buffer(bytes),
+          size: bytes.byteLength,
+          modified: nowStr
+        };
+      }
+      appState.demoBaseline = {
+        baseline_timestamp: nowStr,
+        source_directory: 'original_evidence',
+        file_count: Object.keys(baselineFilesMap).length,
+        files: baselineFilesMap
+      };
+      await sleep(320);
+      setDemoStepState(2, 'done');
+
+      // Step 3: Simulate Tampering in working_copy/
+      setDemoStepState(3, 'active');
+      const workingFiles = {
+        'notes.txt': 'Case 101: TAMPERED witness statement.\n',
+        'data.csv': originalFiles['data.csv'],
+        'sub/readme.md': originalFiles['sub/readme.md'],
+        'new_file.txt': 'Unauthorized file added.\n'
+      };
+      const workingScanMap = {};
+      const scanTimeStr = formatTimestamp(new Date());
+      for (const [path, content] of Object.entries(workingFiles)) {
+        const bytes = new TextEncoder().encode(content);
+        workingScanMap[path] = {
+          hash: await sha256Buffer(bytes),
+          size: bytes.byteLength,
+          modified: scanTimeStr
+        };
+      }
+      await sleep(320);
+      setDemoStepState(3, 'done');
+
+      // Step 4: Compare & Render
+      setDemoStepState(4, 'active');
+      const comparison = compareScans(workingScanMap, appState.demoBaseline);
+      appState.demoReport = {
+        report_timestamp: scanTimeStr,
+        baseline_timestamp: appState.demoBaseline.baseline_timestamp,
+        comparison
+      };
+      await sleep(250);
+      setDemoStepState(4, 'done');
+
+      // Populate UI
+      const s = comparison.summary;
+      document.getElementById('demo-stat-total').textContent = s.total_files;
+      document.getElementById('demo-stat-unchanged').textContent = s.unchanged_count;
+      document.getElementById('demo-stat-modified').textContent = s.modified_count;
+      document.getElementById('demo-stat-added').textContent = s.added_count;
+      document.getElementById('demo-stat-removed').textContent = s.removed_count;
+      document.getElementById('demo-banner-meta').textContent = `Baseline: ${appState.demoBaseline.baseline_timestamp}  |  Scan: ${scanTimeStr}  |  Detected: ${s.modified_count} Modified, ${s.added_count} Added, ${s.removed_count} Removed`;
+
+      const rows = buildComparisonRows(comparison);
+      document.getElementById('demo-table-body').innerHTML = rows.map(renderComparisonRowHTML).join('');
+      document.getElementById('demo-results-section').classList.remove('hidden');
+
+      btn.disabled = false;
+      btn.classList.remove('opacity-60', 'cursor-not-allowed');
+      showToast('4-Step Forensic Demo completed successfully', 'success');
+    }
+
+    function exportDemoBaselineJSON() {
+      if (!appState.demoBaseline) return;
+      downloadFile(JSON.stringify(appState.demoBaseline, null, 2), 'demo_baseline.json', 'application/json');
+    }
+
+    // =========================================================
+    // 11. EVENT LISTENERS & INITIALIZATION
+    // =========================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      // Initial live text hash
+      updateLiveTextHash();
+      document.getElementById('live-text-input').addEventListener('input', updateLiveTextHash);
+
+      // Quick Hash inputs & search
+      document.getElementById('qh-file-input').addEventListener('change', e => {
+        handleQuickHashFiles(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById('qh-folder-input').addEventListener('change', e => {
+        handleQuickHashFiles(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById('qh-search').addEventListener('input', renderQuickHashTable);
+
+      // Drag & Drop for Quick Hash
+      const dropzone = document.getElementById('qh-dropzone');
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropzone.addEventListener(evt, e => {
+          e.preventDefault();
+          dropzone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropzone.addEventListener(evt, e => {
+          e.preventDefault();
+          dropzone.classList.remove('drop-active');
+        });
+      });
+      dropzone.addEventListener('drop', e => {
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          handleQuickHashFiles(e.dataTransfer.files);
+        }
+      });
+
+      // Create Baseline inputs
+      document.getElementById('cb-folder-input').addEventListener('change', e => {
+        handleCreateBaseline(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById('cb-file-input').addEventListener('change', e => {
+        handleCreateBaseline(e.target.files);
+        e.target.value = '';
+      });
+
+      // Verify Integrity inputs & search
+      document.getElementById('vi-baseline-upload').addEventListener('change', e => {
+        handleBaselineUpload(e.target.files[0]);
+        e.target.value = '';
+      });
+      document.getElementById('vi-folder-input').addEventListener('change', e => {
+        handleVerifyTarget(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById('vi-file-input').addEventListener('change', e => {
+        handleVerifyTarget(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById('vi-search').addEventListener('input', renderVerifyTableRows);
+    });
+  </script>
+</body>
+</html>
